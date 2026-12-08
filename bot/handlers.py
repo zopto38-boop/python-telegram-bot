@@ -219,7 +219,7 @@ async def inline_music_search(
         logger.exception("Audius search failed")
         await update.inline_query.answer([], cache_time=2)
     
-    def register_handlers(application: Application) -> None:
+def register_handlers(application: Application) -> None:
     application.add_handler(InlineQueryHandler(inline_music_search))
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
