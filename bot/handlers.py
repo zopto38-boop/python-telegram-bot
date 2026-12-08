@@ -2,9 +2,17 @@
 
 import logging
 
-from telegram import ReplyKeyboardMarkup, Update
+from telegram import InlineQueryResultAudio, ReplyKeyboardMarkup, Update
 from telegram.error import Conflict, NetworkError, TimedOut
-from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    ContextTypes,
+    InlineQueryHandler,
+    MessageHandler,
+    filters,
+)
+from bot.audius import search_tracks, get_stream_url
 
 from bot import cache, db
 
@@ -166,7 +174,53 @@ async def set_bot_commands(application: Application) -> None:
     await application.bot.set_my_commands(BOT_COMMANDS)
 
 
-def register_handlers(application: Application) -> None:
+async def inline_music_search(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    query = update.inline_query.query.strip()
+
+    if len(query) < 2:
+        await update.inline_query.answer([], cache_time=2)
+        return
+
+    try:
+        tracks = await search_tracks(query, limit=10)
+
+        results = []
+
+        for track in tracks:
+            if not track.get("is_streamable", False):
+                continue
+
+            track_id = track.get("id")
+            title = track.get("title", "Unknown track")
+            artist = (track.get("user") or {}).get("name", "Unknown artist")
+
+            if not track_id:
+                continue
+
+            results.append(
+                InlineQueryResultAudio(
+                    id=str(track_id),
+                    audio_url=get_stream_url(str(track_id)),
+                    title=title[:64],
+                    performer=artist[:64],
+                )
+            )
+
+        await update.inline_query.answer(
+            results,
+            cache_time=5,
+            is_personal=True,
+        )
+
+    except Exception:
+        logger.exception("Audius search failed")
+        await update.inline_query.answer([], cache_time=2)
+    
+    def register_handlers(application: Application) -> None:
+    application.add_handler(InlineQueryHandler(inline_music_search))
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("about", about))
